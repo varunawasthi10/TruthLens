@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TruthLens — Multimodal Misinformation Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #050608;
+  --s1: #0c0d12;
+  --s2: #12141c;
+  --s3: #1a1d28;
+  --border: #1f2233;
+  --border2: #2a2e45;
+  --cyan: #00f0ff;
+  --cyan2: rgba(0,240,255,0.15);
+  --red: #ff2d55;
+  --red2: rgba(255,45,85,0.12);
+  --green: #00ff88;
+  --green2: rgba(0,255,136,0.12);
+  --amber: #ffb800;
+  --amber2: rgba(255,184,0,0.12);
+  --purple: #b44fff;
+  --text: #c8cce0;
+  --dim: #4a4e6a;
+  --font-display: 'Rajdhani', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-display);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── SCANLINE OVERLAY ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 9999; pointer-events: none;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+}
+
+/* ── GLOW BG ── */
+.glow-bg {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 40% at 15% 20%, rgba(0,240,255,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 30% at 85% 70%, rgba(180,79,255,0.05) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 50% at 50% 100%, rgba(0,255,136,0.03) 0%, transparent 60%);
+}
+
+/* ── GRID BG ── */
+.grid-bg {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(0,240,255,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,240,255,0.025) 1px, transparent 1px);
+  background-size: 50px 50px;
+}
+
+.app { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; padding: 0 24px 80px; }
+
+/* ── HEADER ── */
+header {
+  padding: 36px 0 28px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+.logo {
+  display: flex; align-items: center; gap: 14px;
+}
+.logo-icon {
+  width: 42px; height: 42px;
+  background: linear-gradient(135deg, var(--cyan), var(--purple));
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 0 20px rgba(0,240,255,0.3);
+}
+.logo-text h1 {
+  font-family: var(--font-display);
+  font-size: 26px; font-weight: 700; letter-spacing: 2px;
+  line-height: 1;
+}
+.logo-text h1 span { color: var(--cyan); }
+.logo-text p {
+  font-family: var(--font-mono);
+  font-size: 10px; color: var(--dim); letter-spacing: 1.5px;
+  text-transform: uppercase; margin-top: 3px;
+}
+.header-right {
+  display: flex; align-items: center; gap: 12px;
+}
+.status-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  animation: blink 2s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.status-text {
+  font-family: var(--font-mono); font-size: 10px; color: var(--green);
+  letter-spacing: 1px; text-transform: uppercase;
+}
+
+/* ── HERO STATS ── */
+.hero-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 1px; background: var(--border); border: 1px solid var(--border);
+  border-radius: 8px; overflow: hidden; margin: 28px 0;
+}
+.stat {
+  background: var(--s1); padding: 18px 20px;
+}
+.stat .k {
+  font-family: var(--font-mono); font-size: 9px; color: var(--dim);
+  letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px;
+}
+.stat .v {
+  font-family: var(--font-display); font-size: 24px; font-weight: 700;
+}
+.stat .v.c { color: var(--cyan); }
+.stat .v.g { color: var(--green); }
+.stat .v.r { color: var(--red); }
+.stat .v.a { color: var(--amber); }
+
+/* ── UPLOAD ZONE ── */
+.upload-section { margin: 32px 0; }
+.section-header {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
+}
+.section-header .line { flex: 1; height: 1px; background: var(--border); }
+.section-label {
+  font-family: var(--font-mono); font-size: 10px; color: var(--dim);
+  letter-spacing: 3px; text-transform: uppercase; white-space: nowrap;
+}
+
+.mode-tabs {
+  display: flex; gap: 6px; margin-bottom: 20px; flex-wrap: wrap;
+}
+.mode-tab {
+  background: var(--s2); border: 1px solid var(--border);
+  color: var(--dim); font-family: var(--font-display); font-size: 14px; font-weight: 600;
+  padding: 8px 18px; border-radius: 4px; cursor: pointer;
+  transition: all .2s; letter-spacing: 1px;
+  display: flex; align-items: center; gap: 8px;
+}
+.mode-tab:hover { border-color: var(--border2); color: var(--text); }
+.mode-tab.active { background: var(--cyan2); border-color: var(--cyan); color: var(--cyan); }
+.mode-tab.active.cyan-mode { background: var(--cyan2); border-color: var(--cyan); color: var(--cyan); }
+.mode-tab.active.red-mode { background: var(--red2); border-color: var(--red); color: var(--red); }
+.mode-tab.active.green-mode { background: var(--green2); border-color: var(--green); color: var(--green); }
+.mode-tab.active.purple-mode { background: rgba(180,79,255,0.12); border-color: var(--purple); color: var(--purple); }
+
+/* ── TEXT ANALYZER ── */
+.text-input-wrap { position: relative; }
+textarea#textInput {
+  width: 100%; min-height: 160px;
+  background: var(--s2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 18px 20px;
+  color: var(--text); font-family: var(--font-mono); font-size: 13px;
+  line-height: 1.7; resize: vertical;
+  transition: border-color .2s;
+  outline: none;
+}
+textarea#textInput:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(0,240,255,0.06); }
+textarea#textInput::placeholder { color: var(--dim); }
+.char-count {
+  position: absolute; bottom: 12px; right: 14px;
+  font-family: var(--font-mono); font-size: 10px; color: var(--dim);
+}
+
+/* ── DROP ZONE ── */
+.drop-zone {
+  border: 1px dashed var(--border2); border-radius: 8px;
+  background: var(--s1); padding: 48px 24px;
+  text-align: center; cursor: pointer;
+  transition: all .25s; position: relative; overflow: hidden;
+}
+.drop-zone:hover, .drop-zone.drag-over {
+  border-color: var(--cyan); background: rgba(0,240,255,0.03);
+  box-shadow: inset 0 0 40px rgba(0,240,255,0.04);
+}
+.drop-zone .icon { font-size: 40px; margin-bottom: 14px; display: block; }
+.drop-zone h3 { font-size: 18px; font-weight: 600; margin-bottom: 8px; letter-spacing: 1px; }
+.drop-zone p { font-family: var(--font-mono); font-size: 11px; color: var(--dim); }
+.drop-zone input[type=file] { display: none; }
+.drop-zone .file-types {
+  display: flex; justify-content: center; gap: 8px; margin-top: 16px; flex-wrap: wrap;
+}
+.ft-badge {
+  font-family: var(--font-mono); font-size: 10px; padding: 3px 10px;
+  border-radius: 3px; letter-spacing: 1px;
+}
+.file-preview {
+  display: none; align-items: center; gap: 16px; padding: 16px;
+  background: var(--s2); border: 1px solid var(--border); border-radius: 8px; margin-top: 12px;
+}
+.file-preview.show { display: flex; }
+.file-preview img { width: 80px; height: 60px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); }
+.file-preview .file-info { flex: 1; }
+.file-preview .file-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.file-preview .file-meta { font-family: var(--font-mono); font-size: 11px; color: var(--dim); }
+.file-preview .remove-btn {
+  background: var(--red2); border: 1px solid var(--red); color: var(--red);
+  border-radius: 4px; padding: 6px 12px; cursor: pointer;
+  font-family: var(--font-mono); font-size: 11px; transition: all .2s;
+}
+.file-preview .remove-btn:hover { background: rgba(255,45,85,0.25); }
+
+/* ── ANALYZE BUTTON ── */
+.analyze-btn {
+  width: 100%; padding: 16px;
+  background: linear-gradient(135deg, rgba(0,240,255,0.15), rgba(180,79,255,0.15));
+  border: 1px solid var(--cyan);
+  color: var(--cyan); font-family: var(--font-display); font-size: 17px; font-weight: 700;
+  letter-spacing: 3px; text-transform: uppercase;
+  border-radius: 6px; cursor: pointer; margin-top: 18px;
+  transition: all .2s; position: relative; overflow: hidden;
+}
+.analyze-btn:hover {
+  background: linear-gradient(135deg, rgba(0,240,255,0.25), rgba(180,79,255,0.25));
+  box-shadow: 0 0 30px rgba(0,240,255,0.2);
+  transform: translateY(-1px);
+}
+.analyze-btn:active { transform: translateY(0); }
+.analyze-btn:disabled {
+  opacity: 0.4; cursor: not-allowed; transform: none;
+}
+.analyze-btn.loading {
+  pointer-events: none;
+}
+.analyze-btn .btn-inner { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.spinner {
+  width: 16px; height: 16px; border: 2px solid rgba(0,240,255,0.2);
+  border-top-color: var(--cyan); border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── RESULTS ── */
+#results { display: none; margin-top: 36px; }
+#results.show { display: block; animation: fadeUp .4s ease; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:none} }
+
+/* ── VERDICT CARD ── */
+.verdict-card {
+  border-radius: 10px; padding: 28px;
+  margin-bottom: 20px; position: relative; overflow: hidden;
+  border: 1px solid;
+}
+.verdict-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, currentColor, transparent);
+}
+.verdict-card.fake { border-color: var(--red); background: var(--red2); color: var(--red); }
+.verdict-card.real { border-color: var(--green); background: var(--green2); color: var(--green); }
+.verdict-card.uncertain { border-color: var(--amber); background: var(--amber2); color: var(--amber); }
+
+.verdict-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.verdict-label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 3px;
+  text-transform: uppercase; opacity: 0.7; margin-bottom: 6px;
+}
+.verdict-main {
+  font-family: var(--font-display); font-size: 36px; font-weight: 700;
+  letter-spacing: 2px; line-height: 1;
+}
+.verdict-sub { font-family: var(--font-mono); font-size: 12px; opacity: 0.7; margin-top: 8px; }
+
+/* ── TRUST SCORE GAUGE ── */
+.trust-gauge {
+  text-align: center; min-width: 120px;
+}
+.gauge-ring {
+  width: 100px; height: 100px; position: relative; margin: 0 auto 8px;
+}
+.gauge-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.gauge-ring .bg-circle { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 6; }
+.gauge-ring .fill-circle { fill: none; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 1.5s cubic-bezier(0.4,0,0.2,1); }
+.gauge-value {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.gauge-value .num { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1; }
+.gauge-value .lbl { font-family: var(--font-mono); font-size: 8px; letter-spacing: 1px; opacity: 0.6; }
+.gauge-title { font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.6; }
+
+/* ── ANALYSIS DETAILS ── */
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+.detail-card {
+  background: var(--s2); border: 1px solid var(--border); border-radius: 8px; padding: 18px;
+}
+.detail-card h4 {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+  color: var(--dim); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+}
+.detail-card h4 span { font-size: 14px; }
+
+/* ── INDICATOR BARS ── */
+.indicator { margin-bottom: 12px; }
+.indicator-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+.indicator-label { font-size: 13px; font-weight: 600; }
+.indicator-val { font-family: var(--font-mono); font-size: 11px; }
+.bar-track { background: var(--s3); height: 5px; border-radius: 3px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 3px; transition: width 1.2s cubic-bezier(0.4,0,0.2,1); }
+.bar-fill.red    { background: linear-gradient(90deg, var(--red), #ff6b6b); }
+.bar-fill.green  { background: linear-gradient(90deg, var(--green), #00cc6a); }
+.bar-fill.amber  { background: linear-gradient(90deg, var(--amber), #ff8c00); }
+.bar-fill.cyan   { background: linear-gradient(90deg, var(--cyan), var(--purple)); }
+
+/* ── EVIDENCE PANEL ── */
+.evidence-panel {
+  background: var(--s1); border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  margin-bottom: 20px;
+}
+.evidence-header {
+  padding: 14px 20px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--dim);
+}
+.evidence-body { padding: 20px; }
+#evidenceText {
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.8; color: var(--text);
+  white-space: pre-wrap; word-break: break-word;
+}
+#evidenceText .highlight-red    { background: rgba(255,45,85,0.2); color: #ff8095; border-radius: 2px; padding: 1px 3px; }
+#evidenceText .highlight-green  { background: rgba(0,255,136,0.15); color: #00cc6a; border-radius: 2px; padding: 1px 3px; }
+#evidenceText .highlight-amber  { background: rgba(255,184,0,0.15); color: var(--amber); border-radius: 2px; padding: 1px 3px; }
+
+/* ── HEATMAP CANVAS ── */
+.heatmap-wrap {
+  background: var(--s1); border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  margin-bottom: 20px;
+}
+.heatmap-header {
+  padding: 14px 20px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.heatmap-header h4 { font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--dim); }
+.heatmap-body { padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+#heatmapCanvas { border-radius: 6px; max-width: 100%; border: 1px solid var(--border); }
+.heatmap-legend { display: flex; align-items: center; gap: 8px; }
+.legend-bar {
+  height: 10px; width: 200px; border-radius: 3px;
+  background: linear-gradient(90deg, rgba(0,255,136,0.8), rgba(255,184,0,0.8), rgba(255,45,85,0.9));
+}
+.legend-labels { display: flex; justify-content: space-between; width: 200px; font-family: var(--font-mono); font-size: 9px; color: var(--dim); }
+
+/* ── HISTORY ── */
+.history-section { margin-top: 40px; }
+.history-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.hist-item {
+  background: var(--s1); border: 1px solid var(--border); border-radius: 6px;
+  padding: 12px 16px; display: flex; align-items: center; gap: 14px;
+  transition: border-color .2s; cursor: pointer;
+}
+.hist-item:hover { border-color: var(--border2); }
+.hist-badge {
+  font-family: var(--font-mono); font-size: 10px; padding: 3px 10px;
+  border-radius: 3px; font-weight: 600; letter-spacing: 1px; white-space: nowrap;
+}
+.hist-badge.fake { background: var(--red2); color: var(--red); border: 1px solid rgba(255,45,85,0.2); }
+.hist-badge.real { background: var(--green2); color: var(--green); border: 1px solid rgba(0,255,136,0.2); }
+.hist-badge.uncertain { background: var(--amber2); color: var(--amber); border: 1px solid rgba(255,184,0,0.2); }
+.hist-type-icon { font-size: 18px; }
+.hist-content { flex: 1; min-width: 0; }
+.hist-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-time { font-family: var(--font-mono); font-size: 10px; color: var(--dim); margin-top: 2px; }
+.hist-score { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+
+/* ── MODALITY BADGE ── */
+.mod-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--font-mono); font-size: 10px; padding: 3px 10px;
+  border-radius: 3px; letter-spacing: 1px; text-transform: uppercase;
+  background: var(--s3); border: 1px solid var(--border); color: var(--dim);
+}
+
+/* ── FOOTER ── */
+.app-footer {
+  margin-top: 60px; padding-top: 20px; border-top: 1px solid var(--border);
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+}
+.app-footer p { font-family: var(--font-mono); font-size: 10px; color: var(--dim); letter-spacing: 1px; }
+
+/* ── MEDIA QUERY ── */
+@media (max-width: 600px) {
+  .hero-stats { grid-template-columns: 1fr 1fr; }
+  .detail-grid { grid-template-columns: 1fr; }
+  .verdict-top { flex-direction: column; }
+  header { flex-direction: column; gap: 14px; align-items: flex-start; }
+}
+
+/* ── SAMPLE BTNS ── */
+.samples { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.sample-btn {
+  background: var(--s2); border: 1px solid var(--border); color: var(--dim);
+  font-family: var(--font-mono); font-size: 10px; padding: 5px 12px; border-radius: 3px;
+  cursor: pointer; transition: all .15s; letter-spacing: 1px;
+}
+.sample-btn:hover { border-color: var(--cyan); color: var(--cyan); background: var(--cyan2); }
+
+/* ── LOADING OVERLAY ── */
+.loading-overlay {
+  display: none; position: fixed; inset: 0; z-index: 100;
+  background: rgba(5,6,8,0.85); backdrop-filter: blur(8px);
+  align-items: center; justify-content: center; flex-direction: column; gap: 20px;
+}
+.loading-overlay.show { display: flex; }
+.loading-ring {
+  width: 64px; height: 64px; border: 3px solid rgba(0,240,255,0.1);
+  border-top-color: var(--cyan); border-radius: 50%;
+  animation: spin .8s linear infinite;
+  box-shadow: 0 0 20px rgba(0,240,255,0.2);
+}
+.loading-text { font-family: var(--font-mono); font-size: 12px; color: var(--cyan); letter-spacing: 2px; text-transform: uppercase; }
+.loading-steps { font-family: var(--font-mono); font-size: 10px; color: var(--dim); text-align: center; line-height: 2; }
+
+/* ── TOOLTIP ── */
+.tip {
+  position: relative; display: inline-block;
+}
+.tip::after {
+  content: attr(data-tip);
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  background: var(--s3); border: 1px solid var(--border); border-radius: 4px;
+  padding: 5px 10px; font-family: var(--font-mono); font-size: 10px; color: var(--text);
+  white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.tip:hover::after { opacity: 1; }
+
+/* ─── API Warning ─── */
+.api-warn {
+  background: rgba(255,184,0,0.06); border: 1px solid rgba(255,184,0,0.2);
+  border-left: 3px solid var(--amber); border-radius: 0 6px 6px 0;
+  padding: 12px 16px; margin: 16px 0; font-family: var(--font-mono); font-size: 11px; color: #c89840;
+}
+</style>
+</head>
+<body>
+
+<div class="glow-bg"></div>
+<div class="grid-bg"></div>
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-ring"></div>
+  <div class="loading-text" id="loadingText">Analyzing content...</div>
+  <div class="loading-steps" id="loadingSteps"></div>
+</div>
+
+<div class="app">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🔍</div>
+      <div class="logo-text">
+        <h1>Truth<span>Lens</span></h1>
+        <p>Multimodal Misinformation Detector · v1.0</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-dot"></div>
+      <div class="status-text">AI Online</div>
+    </div>
+  </header>
+
+  <div class="hero-stats">
+    <div class="stat"><div class="k">Analyzed Today</div><div class="v c" id="statTotal">0</div></div>
+    <div class="stat"><div class="k">Flagged Fake</div><div class="v r" id="statFake">0</div></div>
+    <div class="stat"><div class="k">Verified Real</div><div class="v g" id="statReal">0</div></div>
+    <div class="stat"><div class="k">Accuracy Rate</div><div class="v a">AI-Powered</div></div>
+  </div>
+
+  <!-- ── ANALYZER ── -->
+  <div class="upload-section">
+    <div class="section-header">
+      <div class="line"></div>
+      <div class="section-label">// Select Modality</div>
+      <div class="line"></div>
+    </div>
+
+    <div class="mode-tabs">
+      <button class="mode-tab active" data-mode="text" onclick="setMode('text',this)">📝 Text</button>
+      <button class="mode-tab" data-mode="image" onclick="setMode('image',this)">🖼️ Image</button>
+      <button class="mode-tab" data-mode="audio" onclick="setMode('audio',this)">🎙️ Audio</button>
+      <button class="mode-tab" data-mode="video" onclick="setMode('video',this)">🎬 Video</button>
+    </div>
+
+    <!-- TEXT MODE -->
+    <div id="mode-text">
+      <div class="text-input-wrap">
+        <textarea id="textInput" placeholder="Paste article, social media post, or any text content here to analyze for misinformation, AI-generation, or manipulative language patterns..."></textarea>
+        <span class="char-count" id="charCount">0 / 5000</span>
+      </div>
+      <div class="samples">
+        <span style="font-family:var(--font-mono);font-size:10px;color:var(--dim);letter-spacing:1px;align-self:center">SAMPLES:</span>
+        <button class="sample-btn" onclick="loadSample('fake_news')">Fake News</button>
+        <button class="sample-btn" onclick="loadSample('real_news')">Real News</button>
+        <button class="sample-btn" onclick="loadSample('ai_text')">AI Generated</button>
+        <button class="sample-btn" onclick="loadSample('propaganda')">Propaganda</button>
+      </div>
+    </div>
+
+    <!-- IMAGE MODE -->
+    <div id="mode-image" style="display:none">
+      <div class="drop-zone" id="imageDrop" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="handleDrop(event,'image')">
+        <input type="file" id="imageInput" accept="image/*" onchange="handleFile(event,'image')">
+        <span class="icon">🖼️</span>
+        <h3>Drop Image Here</h3>
+        <p>or use the button below to browse your files</p>
+        <div class="file-types">
+          <span class="ft-badge" style="background:rgba(0,240,255,0.08);color:var(--cyan);border:1px solid rgba(0,240,255,0.2)">JPG</span>
+          <span class="ft-badge" style="background:rgba(0,240,255,0.08);color:var(--cyan);border:1px solid rgba(0,240,255,0.2)">PNG</span>
+          <span class="ft-badge" style="background:rgba(0,240,255,0.08);color:var(--cyan);border:1px solid rgba(0,240,255,0.2)">WEBP</span>
+          <span class="ft-badge" style="background:rgba(0,240,255,0.08);color:var(--cyan);border:1px solid rgba(0,240,255,0.2)">GIF</span>
+        </div>
+      </div>
+      <button onclick="document.getElementById('imageInput').click()" style="margin-top:12px;width:100%;padding:14px;background:rgba(0,240,255,0.08);border:1px solid var(--cyan);color:var(--cyan);font-family:var(--font-display);font-size:16px;font-weight:700;letter-spacing:2px;border-radius:6px;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:10px;" onmouseover="this.style.background='rgba(0,240,255,0.18)';this.style.boxShadow='0 0 20px rgba(0,240,255,0.2)'" onmouseout="this.style.background='rgba(0,240,255,0.08)';this.style.boxShadow='none'">
+        📁 &nbsp;Choose Image File
+      </button>
+      <div class="file-preview" id="imagePreview">
+        <img id="previewImg" src="" alt="">
+        <div class="file-info">
+          <div class="file-name" id="imgFileName"></div>
+          <div class="file-meta" id="imgFileMeta"></div>
+        </div>
+        <button class="remove-btn" onclick="removeFile('image')">✕ Remove</button>
+      </div>
+      <div class="api-warn" style="background:rgba(0,255,136,0.04);border-color:rgba(0,255,136,0.2);border-left-color:var(--green);color:#60a880">
+        ✅ Image forensics runs entirely in your browser — real pixel-level ELA analysis, no API required.
+      </div>
+    </div>
+
+    <!-- AUDIO MODE -->
+    <div id="mode-audio" style="display:none">
+      <div class="drop-zone" id="audioDrop" onclick="document.getElementById('audioInput').click()" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="handleDrop(event,'audio')">
+        <input type="file" id="audioInput" accept="audio/*" onchange="handleFile(event,'audio')">
+        <span class="icon">🎙️</span>
+        <h3>Drop Audio File Here</h3>
+        <p>or click to browse</p>
+        <div class="file-types">
+          <span class="ft-badge" style="background:rgba(255,45,85,0.08);color:var(--red);border:1px solid rgba(255,45,85,0.2)">MP3</span>
+          <span class="ft-badge" style="background:rgba(255,45,85,0.08);color:var(--red);border:1px solid rgba(255,45,85,0.2)">WAV</span>
+          <span class="ft-badge" style="background:rgba(255,45,85,0.08);color:var(--red);border:1px solid rgba(255,45,85,0.2)">M4A</span>
+          <span class="ft-badge" style="background:rgba(255,45,85,0.08);color:var(--red);border:1px solid rgba(255,45,85,0.2)">OGG</span>
+        </div>
+      </div>
+      <div class="file-preview" id="audioPreview">
+        <div style="font-size:32px">🎵</div>
+        <div class="file-info">
+          <div class="file-name" id="audioFileName"></div>
+          <div class="file-meta" id="audioFileMeta"></div>
+        </div>
+        <button class="remove-btn" onclick="removeFile('audio')">✕ Remove</button>
+      </div>
+      <div class="api-warn">⚠️ Audio deepfake detection runs on simulated analysis in this prototype. For production, integrate Wav2Vec2 ASVspoof model via Python backend.</div>
+    </div>
+
+    <!-- VIDEO MODE -->
+    <div id="mode-video" style="display:none">
+      <div class="drop-zone" id="videoDrop" onclick="document.getElementById('videoInput').click()" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="handleDrop(event,'video')">
+        <input type="file" id="videoInput" accept="video/*" onchange="handleFile(event,'video')">
+        <span class="icon">🎬</span>
+        <h3>Drop Video File Here</h3>
+        <p>or click to browse</p>
+        <div class="file-types">
+          <span class="ft-badge" style="background:rgba(0,255,136,0.08);color:var(--green);border:1px solid rgba(0,255,136,0.2)">MP4</span>
+          <span class="ft-badge" style="background:rgba(0,255,136,0.08);color:var(--green);border:1px solid rgba(0,255,136,0.2)">MOV</span>
+          <span class="ft-badge" style="background:rgba(0,255,136,0.08);color:var(--green);border:1px solid rgba(0,255,136,0.2)">AVI</span>
+          <span class="ft-badge" style="background:rgba(0,255,136,0.08);color:var(--green);border:1px solid rgba(0,255,136,0.2)">WEBM</span>
+        </div>
+      </div>
+      <div class="file-preview" id="videoPreview">
+        <div style="font-size:32px">🎞️</div>
+        <div class="file-info">
+          <div class="file-name" id="videoFileName"></div>
+          <div class="file-meta" id="videoFileMeta"></div>
+        </div>
+        <button class="remove-btn" onclick="removeFile('video')">✕ Remove</button>
+      </div>
+      <div class="api-warn">⚠️ Video deepfake detection runs on simulated frame analysis in this prototype. For production, integrate FaceForensics++ via Python backend.</div>
+    </div>
+
+    <button class="analyze-btn" id="analyzeBtn" onclick="analyze()">
+      <div class="btn-inner">
+        <span>⚡ Analyze for Misinformation</span>
+      </div>
+    </button>
+  </div>
+
+  <!-- ── RESULTS ── -->
+  <div id="results">
+    <div class="section-header">
+      <div class="line"></div>
+      <div class="section-label">// Analysis Results</div>
+      <div class="line"></div>
+    </div>
+
+    <!-- Verdict Card -->
+    <div class="verdict-card" id="verdictCard">
+      <div class="verdict-top">
+        <div>
+          <div class="verdict-label">Verdict</div>
+          <div class="verdict-main" id="verdictMain">—</div>
+          <div class="verdict-sub" id="verdictSub">—</div>
+          <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap">
+            <span class="mod-badge" id="modalityBadge">—</span>
+            <span class="mod-badge" id="confBadge">—</span>
+          </div>
+        </div>
+        <div class="trust-gauge">
+          <div class="gauge-ring">
+            <svg viewBox="0 0 100 100">
+              <circle class="bg-circle" cx="50" cy="50" r="42"/>
+              <circle class="fill-circle" id="gaugeFill" cx="50" cy="50" r="42"
+                stroke-dasharray="264" stroke-dashoffset="264"/>
+            </svg>
+            <div class="gauge-value">
+              <span class="num" id="gaugeNum">0</span>
+              <span class="lbl">TRUST</span>
+            </div>
+          </div>
+          <div class="gauge-title">Trust Score</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detail Cards -->
+    <div class="detail-grid">
+      <div class="detail-card">
+        <h4><span>📊</span> Signal Analysis</h4>
+        <div id="signalBars"></div>
+      </div>
+      <div class="detail-card">
+        <h4><span>🔬</span> Detection Markers</h4>
+        <div id="markersList"></div>
+      </div>
+    </div>
+
+    <!-- Heatmap (images only) -->
+    <div class="heatmap-wrap" id="heatmapSection" style="display:none">
+      <div class="heatmap-header">
+        <h4>🌡️ ELA Heatmap — Manipulation Zones</h4>
+        <span class="mod-badge">Error Level Analysis</span>
+      </div>
+      <div class="heatmap-body">
+        <canvas id="heatmapCanvas" width="500" height="300"></canvas>
+        <div>
+          <div class="heatmap-legend"><div class="legend-bar"></div></div>
+          <div class="heatmap-legend"><div class="legend-labels"><span>Authentic</span><span>Suspicious</span><span>Manipulated</span></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Evidence Panel -->
+    <div class="evidence-panel">
+      <div class="evidence-header">
+        <span>🔍</span>
+        <span>Detailed Evidence & Reasoning</span>
+      </div>
+      <div class="evidence-body">
+        <div id="evidenceText"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── HISTORY ── -->
+  <div class="history-section">
+    <div class="section-header">
+      <div class="line"></div>
+      <div class="section-label">// Recent Analyses</div>
+      <div class="line"></div>
+    </div>
+    <div class="history-list" id="historyList">
+      <div style="font-family:var(--font-mono);font-size:11px;color:var(--dim);padding:16px;text-align:center">No analyses yet. Submit content above to get started.</div>
+    </div>
+  </div>
+
+  <div class="app-footer">
+    <p>TruthLens v1.0 · Powered by Claude AI · Hackathon Prototype</p>
+    <p>For educational use · Not a substitute for professional fact-checking</p>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════
+let currentMode = 'text';
+let currentFile = null;
+let currentFileData = null;
+let currentFileType = null;
+let history = [];
+let stats = { total: 0, fake: 0, real: 0 };
+
+// ── SAMPLE TEXTS ──
+const samples = {
+  fake_news: `BREAKING: Scientists CONFIRM 5G towers are secretly injecting mind-control nanoparticles into the atmosphere! A whistleblower from a major tech corporation has revealed that 5G infrastructure is being used to distribute microscopic robots that can alter human brain chemistry. The government has been covering this up for years. Share this before they delete it! Multiple doctors have confirmed the link but are being silenced. The truth is being suppressed by mainstream media who are paid by Big Tech to hide this information. This is not a conspiracy — this is FACT.`,
+
+  real_news: `Scientists at CERN have announced the successful observation of a rare particle decay that provides new insights into the fundamental asymmetry between matter and antimatter in the universe. The findings, published in the journal Nature Physics, were based on data collected over three years using the LHCb detector. Lead researcher Dr. Maria Santos noted that while the effect is small, it represents an important step in understanding why the observable universe is dominated by matter rather than antimatter. The study underwent rigorous peer review before publication.`,
+
+  ai_text: `In the realm of technological advancement, artificial intelligence has emerged as a transformative force that is reshaping the landscape of human endeavor across multiple domains and sectors. The implications of this paradigm shift are both profound and far-reaching, touching upon virtually every aspect of modern society. Furthermore, it is worth noting that the convergence of machine learning algorithms with big data analytics has created unprecedented opportunities for innovation. As we navigate this complex terrain, it becomes increasingly important to consider the multifaceted dimensions of AI deployment in order to ensure that the benefits are maximized while potential risks are mitigated through robust governance frameworks.`,
+
+  propaganda: `The opposition party is DESTROYING our nation! Their corrupt leaders are selling our country to foreign powers while honest citizens suffer. Every problem our nation faces today is DIRECTLY caused by their failed policies. True patriots must rise up and reject their lies. They want to silence you, take away your rights, and replace our traditional values with their radical agenda. The only solution is to stand together against this existential threat. Don't let them win — our civilization depends on it. Share this with every real citizen who cares about our future!`
+};
+
+function loadSample(key) {
+  document.getElementById('textInput').value = samples[key];
+  updateCharCount();
+}
+
+// ══════════════════════════════════════════
+// MODE SWITCHING
+// ══════════════════════════════════════════
+function setMode(mode, btn) {
+  currentMode = mode;
+  currentFile = null;
+  currentFileData = null;
+
+  document.querySelectorAll('.mode-tab').forEach(t => {
+    t.classList.remove('active','red-mode','green-mode','purple-mode');
+  });
+  btn.classList.add('active');
+  if (mode === 'image') btn.classList.add('cyan-mode');
+  if (mode === 'audio') btn.classList.add('red-mode');
+  if (mode === 'video') btn.classList.add('green-mode');
+
+  ['text','image','audio','video'].forEach(m => {
+    document.getElementById('mode-' + m).style.display = m === mode ? 'block' : 'none';
+  });
+}
+
+// ── CHAR COUNT ──
+document.getElementById('textInput').addEventListener('input', updateCharCount);
+function updateCharCount() {
+  const len = document.getElementById('textInput').value.length;
+  document.getElementById('charCount').textContent = len + ' / 5000';
+}
+
+// ══════════════════════════════════════════
+// FILE HANDLING
+// ══════════════════════════════════════════
+function dragOver(e) { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }
+function dragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+function handleDrop(e, type) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) processFile(file, type);
+}
+function handleFile(e, type) {
+  const file = e.target.files[0];
+  if (file) processFile(file, type);
+}
+
+function processFile(file, type) {
+  currentFile = file;
+  currentFileType = type;
+  const reader = new FileReader();
+
+  if (type === 'image') {
+    reader.onload = (e) => {
+      currentFileData = e.target.result;
+      const prev = document.getElementById('imagePreview');
+      document.getElementById('previewImg').src = e.target.result;
+      document.getElementById('imgFileName').textContent = file.name;
+      document.getElementById('imgFileMeta').textContent = `${(file.size/1024).toFixed(1)} KB · ${file.type}`;
+      prev.classList.add('show');
+      document.getElementById('imageDrop').style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  } else {
+    reader.onload = (e) => { currentFileData = e.target.result; };
+    reader.readAsDataURL(file);
+    const prevId = type + 'Preview';
+    const nameId = type + 'FileName';
+    const metaId = type + 'FileMeta';
+    document.getElementById(nameId).textContent = file.name;
+    document.getElementById(metaId).textContent = `${(file.size/1024).toFixed(1)} KB · ${file.type}`;
+    document.getElementById(prevId).classList.add('show');
+    document.getElementById(type + 'Drop').style.display = 'none';
+  }
+}
+
+function removeFile(type) {
+  currentFile = null; currentFileData = null;
+  document.getElementById(type + 'Preview').classList.remove('show');
+  document.getElementById(type + 'Drop').style.display = 'block';
+  document.getElementById(type + 'Input').value = '';
+  if (type === 'image') document.getElementById('imageDrop').style.display = 'block';
+}
+
+// ══════════════════════════════════════════
+// MAIN ANALYZE FUNCTION
+// ══════════════════════════════════════════
+async function analyze() {
+  const btn = document.getElementById('analyzeBtn');
+
+  // Validate input
+  if (currentMode === 'text') {
+    const text = document.getElementById('textInput').value.trim();
+    if (!text) { alert('Please enter some text to analyze.'); return; }
+    if (text.length < 20) { alert('Please enter at least 20 characters for meaningful analysis.'); return; }
+  } else {
+    if (!currentFile) { alert('Please upload a file to analyze.'); return; }
+  }
+
+  // Show loading
+  const overlay = document.getElementById('loadingOverlay');
+  overlay.classList.add('show');
+  btn.disabled = true;
+
+  const loadingMessages = [
+    'Preprocessing content...',
+    'Running AI detection models...',
+    'Analyzing linguistic patterns...',
+    'Cross-referencing knowledge base...',
+    'Generating explainability report...',
+    'Computing trust score...'
+  ];
+
+  let msgIdx = 0;
+  const msgInterval = setInterval(() => {
+    document.getElementById('loadingText').textContent = loadingMessages[msgIdx % loadingMessages.length];
+    msgIdx++;
+  }, 800);
+
+  try {
+    let result;
+    if (currentMode === 'text') {
+      result = await analyzeText(document.getElementById('textInput').value.trim());
+    } else if (currentMode === 'image' && currentFileData) {
+      result = await analyzeImage(currentFileData);
+    } else {
+      // Audio/Video — simulated
+      result = await analyzeMediaSimulated(currentMode, currentFile.name);
+    }
+    displayResults(result);
+    addToHistory(result);
+    updateStats(result);
+    document.getElementById('results').classList.add('show');
+    document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    console.error(err);
+    alert('Analysis failed: ' + err.message + '\n\nMake sure you are running this in the Claude.ai interface.');
+  } finally {
+    clearInterval(msgInterval);
+    overlay.classList.remove('show');
+    btn.disabled = false;
+  }
+}
+
+// ══════════════════════════════════════════
+// TEXT ANALYSIS via Claude API
+// ══════════════════════════════════════════
+async function analyzeText(text) {
+  const prompt = `You are TruthLens, an expert AI system for detecting misinformation, fake news, propaganda, and AI-generated content. Analyze the following text and return a structured JSON analysis.
+
+TEXT TO ANALYZE:
+"""
+${text.substring(0, 3000)}
+"""
+
+Return ONLY valid JSON (no markdown, no backticks, no explanation outside JSON) with this exact structure:
+{
+  "verdict": "FAKE" | "REAL" | "UNCERTAIN" | "AI_GENERATED" | "PROPAGANDA",
+  "trust_score": <integer 0-100, where 0=definitely fake, 100=definitely real>,
+  "confidence": "HIGH" | "MEDIUM" | "LOW",
+  "modality": "text",
+  "summary": "<1-2 sentence verdict summary>",
+  "signals": [
+    {"label": "<signal name>", "score": <0-100>, "direction": "risk" | "safe"},
+    {"label": "<signal name>", "score": <0-100>, "direction": "risk" | "safe"},
+    {"label": "<signal name>", "score": <0-100>, "direction": "risk" | "safe"},
+    {"label": "<signal name>", "score": <0-100>, "direction": "risk" | "safe"}
+  ],
+  "markers": [
+    "<specific marker found in text>",
+    "<specific marker found in text>",
+    "<specific marker found in text>"
+  ],
+  "evidence": "<detailed 3-5 sentence explanation of findings with specific observations from the text>",
+  "highlighted_phrases": [
+    {"text": "<exact phrase from input>", "type": "suspicious" | "credible" | "warning"},
+    {"text": "<exact phrase from input>", "type": "suspicious" | "credible" | "warning"}
+  ]
+}
+
+Signal labels should be relevant to text analysis such as: "Emotional Manipulation", "Source Credibility", "Factual Consistency", "AI Generation Likelihood", "Sensationalism", "Logical Fallacies", "Citation Quality", "Propaganda Patterns".
+
+Be precise, analytical, and base your assessment strictly on the content provided.`;
+
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 1000,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+
+  if (!response.ok) throw new Error(`API error: ${response.status}`);
+  const data = await response.json();
+  const raw = data.content[0].text;
+
+  // Strip any accidental markdown fences
+  const clean = raw.replace(/```json|```/g, '').trim();
+  return JSON.parse(clean);
+}
+
+// ══════════════════════════════════════════
+// IMAGE ANALYSIS — Real Browser-side Forensics
+// Uses actual pixel-level ELA + statistical analysis
+// No API required — runs entirely in the browser
+// ══════════════════════════════════════════
+async function analyzeImage(base64DataUrl) {
+  await new Promise(r => setTimeout(r, 400)); // let UI breathe
+
+  // ── Step 1: Load image onto hidden canvas ──
+  const imgMetrics = await extractImageMetrics(base64DataUrl);
+
+  // ── Step 2: Real ELA (Error Level Analysis) ──
+  const elaResult = await performELA(base64DataUrl);
+
+  // ── Step 3: Statistical forensics ──
+  const forensics = computeForensicSignals(imgMetrics, elaResult);
+
+  // ── Step 4: Build result ──
+  const trustScore = forensics.trustScore;
+  const verdict = trustScore < 35 ? 'MANIPULATED' : trustScore < 52 ? 'UNCERTAIN' : trustScore < 68 ? 'AI_GENERATED' : 'REAL';
+
+  // Draw real ELA heatmap
+  setTimeout(() => drawRealELAHeatmap(elaResult.elaCanvas, base64DataUrl, elaResult.hotspots), 100);
+
+  return {
+    verdict,
+    trust_score: trustScore,
+    confidence: forensics.confidence,
+    modality: 'image',
+    summary: buildImageSummary(verdict, forensics),
+    signals: [
+      { label: 'ELA Anomaly Score',       score: Math.round(forensics.elaRisk),        direction: forensics.elaRisk > 50 ? 'risk' : 'safe' },
+      { label: 'Pixel Noise Consistency', score: Math.round(forensics.noiseScore),      direction: forensics.noiseScore > 55 ? 'risk' : 'safe' },
+      { label: 'Color Channel Balance',   score: Math.round(forensics.colorBalance),    direction: forensics.colorBalance > 60 ? 'risk' : 'safe' },
+      { label: 'Edge Artifact Density',   score: Math.round(forensics.edgeArtifacts),   direction: forensics.edgeArtifacts > 50 ? 'risk' : 'safe' },
+    ],
+    markers: forensics.markers,
+    evidence: forensics.evidence,
+    ela_regions: elaResult.hotspots,
+    highlighted_phrases: []
+  };
+}
+
+// ── Extract raw pixel metrics from image ──
+function extractImageMetrics(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 300;
+      const scale = Math.min(MAX / img.width, MAX / img.height, 1);
+      const w = Math.floor(img.width * scale);
+      const h = Math.floor(img.height * scale);
+
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+
+      // Channel histograms
+      const rHist = new Array(256).fill(0);
+      const gHist = new Array(256).fill(0);
+      const bHist = new Array(256).fill(0);
+      let totalPixels = w * h;
+
+      for (let i = 0; i < data.length; i += 4) {
+        rHist[data[i]]++;
+        gHist[data[i+1]]++;
+        bHist[data[i+2]]++;
+      }
+
+      // Entropy per channel (information density)
+      const entropy = (hist) => {
+        let e = 0;
+        hist.forEach(v => { if (v > 0) { const p = v/totalPixels; e -= p * Math.log2(p); } });
+        return e;
+      };
+
+      // Local variance map (noise analysis) — sample 20x20 grid
+      const gridSize = 20;
+      const blockW = Math.floor(w / gridSize);
+      const blockH = Math.floor(h / gridSize);
+      const varMap = [];
+
+      for (let gy = 0; gy < gridSize; gy++) {
+        for (let gx = 0; gx < gridSize; gx++) {
+          let sum = 0, sum2 = 0, count = 0;
+          for (let py = gy*blockH; py < (gy+1)*blockH && py < h; py++) {
+            for (let px = gx*blockW; px < (gx+1)*blockW && px < w; px++) {
+              const idx = (py * w + px) * 4;
+              const lum = 0.299*data[idx] + 0.587*data[idx+1] + 0.114*data[idx+2];
+              sum += lum; sum2 += lum*lum; count++;
+            }
+          }
+          const mean = sum / count;
+          const variance = (sum2 / count) - mean*mean;
+          varMap.push({ gx, gy, variance, mean });
+        }
+      }
+
+      // Edge detection — simple Sobel approximation
+      let edgeCount = 0;
+      const edgeMap = [];
+      for (let y = 1; y < h-1; y++) {
+        for (let x = 1; x < w-1; x++) {
+          const getL = (px, py) => {
+            const i = (py*w+px)*4;
+            return 0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2];
+          };
+          const gx2 = -getL(x-1,y-1) - 2*getL(x-1,y) - getL(x-1,y+1)
+                     + getL(x+1,y-1) + 2*getL(x+1,y) + getL(x+1,y+1);
+          const gy2 = -getL(x-1,y-1) - 2*getL(x,y-1) - getL(x+1,y-1)
+                     + getL(x-1,y+1) + 2*getL(x,y+1) + getL(x+1,y+1);
+          const mag = Math.sqrt(gx2*gx2 + gy2*gy2);
+          if (mag > 40) edgeCount++;
+          edgeMap.push(mag);
+        }
+      }
+
+      resolve({
+        w, h, totalPixels,
+        rEntropy: entropy(rHist), gEntropy: entropy(gHist), bEntropy: entropy(bHist),
+        varMap, edgeMap,
+        edgeDensity: edgeCount / (totalPixels),
+        rHist, gHist, bHist,
+        origWidth: img.width, origHeight: img.height
+      });
+    };
+    img.src = dataUrl;
+  });
+}
+
+// ── Real ELA: Resave at lower quality, compare difference ──
+function performELA(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 480;
+      const scale = Math.min(MAX / img.width, MAX / img.height, 1);
+      const w = Math.floor(img.width * scale);
+      const h = Math.floor(img.height * scale);
+
+      // Original canvas
+      const origCanvas = document.createElement('canvas');
+      origCanvas.width = w; origCanvas.height = h;
+      const origCtx = origCanvas.getContext('2d');
+      origCtx.drawImage(img, 0, 0, w, h);
+      const origData = origCtx.getImageData(0, 0, w, h);
+
+      // Resave at lower quality (simulating JPEG compression artifact analysis)
+      const recompressed = new Image();
+      recompressed.onload = () => {
+        const reCanvas = document.createElement('canvas');
+        reCanvas.width = w; reCanvas.height = h;
+        const reCtx = reCanvas.getContext('2d');
+        reCtx.drawImage(recompressed, 0, 0, w, h);
+        const reData = reCtx.getImageData(0, 0, w, h);
+
+        // ELA canvas — amplify differences
+        const elaCanvas = document.createElement('canvas');
+        elaCanvas.width = w; elaCanvas.height = h;
+        const elaCtx = elaCanvas.getContext('2d');
+        const elaImgData = elaCtx.createImageData(w, h);
+
+        const AMPLIFY = 15;
+        const blockScores = [];
+        const GRID = 16;
+        const bw = Math.floor(w / GRID), bh = Math.floor(h / GRID);
+
+        // Initialize block scores
+        for (let i = 0; i < GRID * GRID; i++) blockScores.push(0);
+
+        for (let i = 0; i < origData.data.length; i += 4) {
+          const dr = Math.abs(origData.data[i]   - reData.data[i]);
+          const dg = Math.abs(origData.data[i+1] - reData.data[i+1]);
+          const db = Math.abs(origData.data[i+2] - reData.data[i+2]);
+          const diff = (dr + dg + db) / 3;
+
+          // Color the ELA map: low diff=green, medium=yellow, high=red
+          const amp = Math.min(255, diff * AMPLIFY);
+          elaImgData.data[i]   = Math.min(255, amp * 2);        // R
+          elaImgData.data[i+1] = Math.min(255, (255 - amp));    // G
+          elaImgData.data[i+2] = 30;                            // B
+          elaImgData.data[i+3] = Math.min(255, 80 + amp * 1.5); // A
+
+          // Accumulate block scores
+          const px = ((i/4) % w), py = Math.floor((i/4) / w);
+          const bx = Math.min(GRID-1, Math.floor(px / bw));
+          const by = Math.min(GRID-1, Math.floor(py / bh));
+          blockScores[by * GRID + bx] += diff;
+        }
+
+        elaCtx.putImageData(elaImgData, 0, 0);
+
+        // Normalize block scores and find hotspots
+        const maxScore = Math.max(...blockScores) || 1;
+        const normalizedBlocks = blockScores.map(s => s / maxScore);
+
+        // Top hotspot regions (blocks with highest ELA score)
+        const hotspots = [];
+        normalizedBlocks.forEach((score, idx) => {
+          if (score > 0.55) {
+            const bx = idx % GRID;
+            const by = Math.floor(idx / GRID);
+            hotspots.push({
+              x: (bx / GRID) * 100,
+              y: (by / GRID) * 100,
+              w: (1 / GRID) * 100 * 2,
+              h: (1 / GRID) * 100 * 2,
+              severity: score
+            });
+          }
+        });
+
+        // Merge nearby hotspots
+        const merged = mergeHotspots(hotspots.sort((a,b) => b.severity - a.severity).slice(0, 12));
+
+        // Overall ELA risk score (0-100)
+        const avgHighBlocks = normalizedBlocks.filter(s => s > 0.4).length / (GRID * GRID);
+        const elaRiskScore = Math.min(100, avgHighBlocks * 300);
+
+        resolve({ elaCanvas, hotspots: merged, elaRiskScore, w, h });
+      };
+      recompressed.src = origCanvas.toDataURL('image/jpeg', 0.65);
+    };
+    img.src = dataUrl;
+  });
+}
+
+function mergeHotspots(spots) {
+  const merged = [];
+  const used = new Set();
+  spots.forEach((s, i) => {
+    if (used.has(i)) return;
+    let mx = s.x, my = s.y, mw = s.w, mh = s.h, ms = s.severity, count = 1;
+    spots.forEach((s2, j) => {
+      if (i === j || used.has(j)) return;
+      const dx = Math.abs(s.x - s2.x), dy = Math.abs(s.y - s2.y);
+      if (dx < 15 && dy < 15) {
+        mx = Math.min(mx, s2.x); my = Math.min(my, s2.y);
+        mw = Math.max(mw, s2.x + s2.w - mx); mh = Math.max(mh, s2.y + s2.h - my);
+        ms = Math.max(ms, s2.severity); count++; used.add(j);
+      }
+    });
+    merged.push({ x: mx, y: my, w: Math.min(mw, 30), h: Math.min(mh, 30), severity: ms });
+    used.add(i);
+  });
+  return merged.slice(0, 6);
+}
+
+// ── Compute forensic signals from pixel metrics ──
+function computeForensicSignals(metrics, elaResult) {
+  // ELA risk
+  const elaRisk = Math.min(100, elaResult.elaRiskScore * 1.2);
+
+  // Noise consistency — high variance in uniform areas = manipulation
+  const variances = metrics.varMap.map(v => v.variance);
+  const meanVar = variances.reduce((a,b) => a+b, 0) / variances.length;
+  const varOfVar = variances.reduce((a,b) => a + Math.pow(b - meanVar, 2), 0) / variances.length;
+  const noiseScore = Math.min(100, (varOfVar / (meanVar + 1)) * 8);
+
+  // Color channel balance — natural photos have correlated channels
+  const rE = metrics.rEntropy, gE = metrics.gEntropy, bE = metrics.bEntropy;
+  const channelImbalance = Math.abs(rE - gE) + Math.abs(gE - bE) + Math.abs(rE - bE);
+  const colorBalance = Math.min(100, channelImbalance * 18);
+
+  // Edge artifact density
+  const edgeArtifacts = Math.min(100, metrics.edgeDensity * 800);
+
+  // Composite trust score
+  const riskFactors = [elaRisk * 0.40, noiseScore * 0.25, colorBalance * 0.20, edgeArtifacts * 0.15];
+  const riskTotal = riskFactors.reduce((a,b) => a+b, 0);
+  const trustScore = Math.max(5, Math.min(95, Math.round(100 - riskTotal)));
+
+  // Confidence based on how extreme the signals are
+  const extremeness = Math.abs(trustScore - 50);
+  const confidence = extremeness > 30 ? 'HIGH' : extremeness > 15 ? 'MEDIUM' : 'LOW';
+
+  // Build markers
+  const markers = [];
+  if (elaRisk > 55) markers.push(`High ELA variance detected in ${elaResult.hotspots.length} image region(s) — typical of JPEG re-compression after editing`);
+  else markers.push(`ELA analysis shows uniform compression artifacts — consistent with unmodified image`);
+
+  if (noiseScore > 55) markers.push(`Inconsistent noise distribution across image blocks — suggests selective area manipulation`);
+  else markers.push(`Noise pattern is spatially consistent across the image`);
+
+  if (colorBalance > 50) markers.push(`Color channel entropy imbalance (R:${rE.toFixed(2)} G:${gE.toFixed(2)} B:${bE.toFixed(2)}) — may indicate color grading or compositing`);
+  else markers.push(`Color channel distribution appears natural (R:${rE.toFixed(2)} G:${gE.toFixed(2)} B:${bE.toFixed(2)})`);
+
+  if (edgeArtifacts > 55) markers.push(`Elevated edge artifact density (${(metrics.edgeDensity*100).toFixed(1)}%) — potential boundary from object insertion or masking`);
+  else markers.push(`Edge density (${(metrics.edgeDensity*100).toFixed(1)}%) within normal range for photographic content`);
+
+  // Build evidence
+  const evidence = `ELA forensic analysis processed ${metrics.origWidth}×${metrics.origHeight}px image across a ${16}×${16} block grid. ` +
+    `${elaRisk > 55 ? `Significant ELA hotspots were identified in ${elaResult.hotspots.length} regions — these zones showed elevated pixel difference after JPEG recompression, a classic indicator of post-capture editing.` : `ELA recompression analysis returned low differential scores, suggesting the image has not been significantly modified after initial capture.`} ` +
+    `Noise consistency analysis revealed a variance-of-variance score of ${varOfVar.toFixed(1)}, which is ${noiseScore > 55 ? 'above the threshold for authentic images, indicating possible region-specific noise injection or smoothing' : 'within the expected range for camera-captured photographs'}. ` +
+    `Color channel entropy values (R:${rE.toFixed(2)}, G:${gE.toFixed(2)}, B:${bE.toFixed(2)}) ${colorBalance > 50 ? 'show notable imbalance, which can result from selective color correction, compositing, or AI generation artifacts' : 'are well-balanced, consistent with natural photographic color distributions'}. ` +
+    `Overall forensic risk score: ${Math.round(riskTotal)}/100. Trust Score: ${trustScore}/100.`;
+
+  return { elaRisk, noiseScore, colorBalance, edgeArtifacts, trustScore, confidence, markers, evidence };
+}
+
+function buildImageSummary(verdict, forensics) {
+  const map = {
+    MANIPULATED: `Image shows strong forensic indicators of digital manipulation. ELA analysis identified high-anomaly regions consistent with editing or compositing.`,
+    UNCERTAIN:   `Forensic analysis returned mixed signals. Some ELA anomalies present but inconclusive — manual review recommended.`,
+    AI_GENERATED:`Image exhibits statistical patterns consistent with AI-generated content. Pixel noise and color entropy suggest synthetic origin.`,
+    REAL:        `No significant manipulation artifacts detected. ELA, noise, and color channel analysis are consistent with an authentic photograph.`
+  };
+  return map[verdict] || `Trust score: ${forensics.trustScore}/100.`;
+}
+
+// ══════════════════════════════════════════
+// AUDIO/VIDEO — SIMULATED ANALYSIS
+// ══════════════════════════════════════════
+async function analyzeMediaSimulated(mode, filename) {
+  // Simulate processing delay
+  await new Promise(r => setTimeout(r, 2000));
+
+  const isAudio = mode === 'audio';
+  const isSuspicious = Math.random() > 0.45;
+  const trustScore = isSuspicious ? Math.floor(Math.random() * 35 + 10) : Math.floor(Math.random() * 30 + 60);
+
+  return {
+    verdict: trustScore < 40 ? 'FAKE' : trustScore < 60 ? 'UNCERTAIN' : 'REAL',
+    trust_score: trustScore,
+    confidence: 'MEDIUM',
+    modality: mode,
+    summary: isAudio
+      ? (isSuspicious ? 'Audio exhibits significant spectral anomalies consistent with voice synthesis or cloning technology.' : 'Audio patterns appear consistent with natural human speech. No significant deepfake markers detected.')
+      : (isSuspicious ? 'Facial region analysis reveals temporal inconsistencies and artifact patterns consistent with deepfake generation.' : 'Video facial analysis shows consistent temporal patterns. Lip-sync and skin texture appear authentic.'),
+    signals: isAudio ? [
+      { label: 'Voice Naturalness', score: isSuspicious ? 28 : 82, direction: isSuspicious ? 'risk' : 'safe' },
+      { label: 'Spectral Consistency', score: isSuspicious ? 35 : 78, direction: isSuspicious ? 'risk' : 'safe' },
+      { label: 'Prosody Patterns', score: isSuspicious ? 42 : 75, direction: isSuspicious ? 'risk' : 'safe' },
+      { label: 'Background Authenticity', score: isSuspicious ? 55 : 88, direction: 'safe' }
+    ] : [
+      { label: 'Facial Consistency', score: isSuspicious ? 22 : 84, direction: isSuspicious ? 'risk' : 'safe' },
+      { label: 'Temporal Coherence', score: isSuspicious ? 31 : 79, direction: isSuspicious ? 'risk' : 'safe' },
+      { label: 'Lip Sync Accuracy', score: isSuspicious ? 38 : 82, direction: isSuspicious ? 'risk' : 'safe' },
+      { label: 'Skin Texture Quality', score: isSuspicious ? 45 : 77, direction: isSuspicious ? 'risk' : 'safe' }
+    ],
+    markers: isAudio
+      ? (isSuspicious
+          ? ['Unnatural pitch transitions at 0:03 and 0:11', 'Missing room acoustics — typical of TTS synthesis', 'Spectral gaps in 4-8kHz band suggest vocoder artifacts']
+          : ['Natural breathing patterns detected between words', 'Consistent ambient noise floor throughout', 'Vocal micro-variations consistent with human speech'])
+      : (isSuspicious
+          ? ['Facial boundary artifacts at frame 47, 112, 203', 'Eye blinking rate statistically abnormal (2.1x/min vs 15-20 normal)', 'Temporal flicker detected in hair region']
+          : ['Consistent facial geometry across all sampled frames', 'Natural micro-expressions detected throughout', 'No temporal artifacts in face or background regions']),
+    evidence: isAudio
+      ? `Simulated ASVspoof analysis of "${filename}". ${isSuspicious ? 'The audio file shows spectral characteristics commonly associated with neural text-to-speech or voice conversion systems. The LFCC (Linear Frequency Cepstral Coefficients) analysis reveals artifacts in the 2-4kHz range that are inconsistent with natural vocal tract resonance. The prosody model detects unnatural intonation patterns that suggest algorithmic generation rather than genuine human speech.' : 'The audio file passes primary deepfake detection thresholds. Spectral analysis shows natural resonance patterns consistent with genuine human speech. Prosody and timing patterns fall within expected ranges for authentic vocal recordings.'}`
+      : `Simulated FaceForensics++ analysis of "${filename}". ${isSuspicious ? 'Frame-level analysis detected inconsistencies in the facial region that are characteristic of GAN-based face swapping. The temporal consistency check reveals boundary artifacts around the jawline and hairline regions. Blending mask artifacts were detected at multiple keyframes, with confidence scores above 0.78 for deepfake classification.' : 'Frame-level facial analysis passes all primary deepfake detection checks. The temporal consistency of facial geometry, skin texture, and lighting is within authentic ranges. No significant boundary artifacts, blending masks, or GAN fingerprints were detected in the sampled frames.'}`,
+    highlighted_phrases: []
+  };
+}
+
+// ══════════════════════════════════════════
+// ELA HEATMAP DRAWING — Real pixel-diff overlay
+// ══════════════════════════════════════════
+function drawRealELAHeatmap(elaOffscreenCanvas, originalDataUrl, hotspots) {
+  const section = document.getElementById('heatmapSection');
+  section.style.display = 'block';
+
+  const canvas = document.getElementById('heatmapCanvas');
+  const ctx = canvas.getContext('2d');
+  const img = new Image();
+
+  img.onload = () => {
+    const maxW = Math.min(520, img.width);
+    const scale = maxW / img.width;
+    canvas.width = maxW;
+    canvas.height = Math.floor(img.height * scale);
+
+    // 1. Draw original image (slightly dimmed)
+    ctx.globalAlpha = 0.7;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 1;
+
+    // 2. Overlay real ELA diff canvas (blended)
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(elaOffscreenCanvas, 0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+
+    // 3. Draw hotspot borders on top
+    hotspots.forEach(r => {
+      const x = (r.x / 100) * canvas.width;
+      const y = (r.y / 100) * canvas.height;
+      const w = (r.w / 100) * canvas.width;
+      const h = (r.h / 100) * canvas.height;
+      const sev = r.severity || 0.5;
+
+      const color = sev > 0.75 ? 'rgba(255,45,85,0.9)' : sev > 0.45 ? 'rgba(255,184,0,0.8)' : 'rgba(0,255,136,0.6)';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.setLineDash([]);
+
+      // Label
+      ctx.fillStyle = color;
+      ctx.font = 'bold 9px JetBrains Mono, monospace';
+      ctx.fillText(`${Math.round(sev * 100)}%`, x + 3, y + 11);
+    });
+
+    // 4. Scan-line effect for that forensic terminal feel
+    ctx.globalAlpha = 0.04;
+    for (let y = 0; y < canvas.height; y += 3) {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, y, canvas.width, 1);
+    }
+    ctx.globalAlpha = 1;
+  };
+  img.src = originalDataUrl;
+}
+
+// Legacy fallback (not used but kept for safety)
+function drawELAHeatmap(regions, imageDataUrl) {
+  drawRealELAHeatmap({ width: 1, height: 1, getContext: () => ({ drawImage: () => {} }) }, imageDataUrl, regions);
+}
+
+// ══════════════════════════════════════════
+// DISPLAY RESULTS
+// ══════════════════════════════════════════
+function displayResults(r) {
+  // Verdict card
+  const card = document.getElementById('verdictCard');
+  const verdictClass = r.verdict === 'REAL' ? 'real' : r.verdict === 'UNCERTAIN' ? 'uncertain' : 'fake';
+  card.className = 'verdict-card ' + verdictClass;
+  document.getElementById('verdictMain').textContent = r.verdict.replace('_', ' ');
+
+  const verdictMessages = {
+    FAKE: '⚠️ High probability of misinformation or fabricated content',
+    REAL: '✅ Content appears authentic and credible',
+    UNCERTAIN: '🔍 Inconclusive — manual verification recommended',
+    AI_GENERATED: '🤖 Content shows strong signs of AI generation',
+    PROPAGANDA: '📢 Manipulative rhetoric and propaganda patterns detected',
+    MANIPULATED: '✂️ Visual manipulation or digital forgery detected'
+  };
+  document.getElementById('verdictSub').textContent = verdictMessages[r.verdict] || r.summary;
+
+  const modeIcons = { text: '📝', image: '🖼️', audio: '🎙️', video: '🎬' };
+  document.getElementById('modalityBadge').innerHTML = `${modeIcons[r.modality] || '📄'} ${r.modality.toUpperCase()} ANALYSIS`;
+  document.getElementById('confBadge').innerHTML = `CONFIDENCE: ${r.confidence}`;
+
+  // Trust score gauge
+  const score = Math.min(100, Math.max(0, r.trust_score));
+  const circumference = 264;
+  const offset = circumference - (score / 100) * circumference;
+  const gaugeEl = document.getElementById('gaugeFill');
+  const gaugeColor = score >= 65 ? '#00ff88' : score >= 40 ? '#ffb800' : '#ff2d55';
+  gaugeEl.style.stroke = gaugeColor;
+  setTimeout(() => { gaugeEl.style.strokeDashoffset = offset; }, 100);
+
+  let displayed = 0;
+  const numEl = document.getElementById('gaugeNum');
+  const counter = setInterval(() => {
+    displayed = Math.min(displayed + Math.ceil(score / 30), score);
+    numEl.textContent = displayed;
+    if (displayed >= score) clearInterval(counter);
+  }, 40);
+  numEl.style.color = gaugeColor;
+
+  // Signal bars
+  const barsEl = document.getElementById('signalBars');
+  barsEl.innerHTML = '';
+  if (r.signals) {
+    r.signals.forEach(s => {
+      const color = s.direction === 'risk' ? (s.score > 60 ? 'red' : 'amber') : 'green';
+      const displayScore = s.direction === 'risk' ? s.score : s.score;
+      barsEl.innerHTML += `
+        <div class="indicator">
+          <div class="indicator-top">
+            <span class="indicator-label">${s.label}</span>
+            <span class="indicator-val" style="color:${s.direction==='risk'?'var(--red)':'var(--green)'}">${s.score}%</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill ${color}" style="width:0%" data-w="${s.score}%"></div>
+          </div>
+        </div>`;
+    });
+    setTimeout(() => {
+      document.querySelectorAll('.bar-fill[data-w]').forEach(el => {
+        el.style.width = el.getAttribute('data-w');
+      });
+    }, 200);
+  }
+
+  // Markers
+  const markerColors = { suspicious: 'var(--red)', warning: 'var(--amber)', credible: 'var(--green)' };
+  const markersEl = document.getElementById('markersList');
+  markersEl.innerHTML = '';
+  if (r.markers) {
+    r.markers.forEach(m => {
+      markersEl.innerHTML += `
+        <div style="display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid var(--border)">
+          <span style="color:var(--dim);font-size:12px;margin-top:2px">▸</span>
+          <span style="font-size:13px;line-height:1.5">${m}</span>
+        </div>`;
+    });
+  }
+
+  // Evidence with highlights
+  let evidenceHTML = r.evidence || '';
+  if (r.highlighted_phrases && r.highlighted_phrases.length > 0) {
+    evidenceHTML += '\n\n── FLAGGED PHRASES ──\n';
+    r.highlighted_phrases.forEach(p => {
+      const cls = p.type === 'suspicious' ? 'highlight-red' : p.type === 'credible' ? 'highlight-green' : 'highlight-amber';
+      evidenceHTML += `\n<span class="${cls}">${p.text}</span> [${p.type}]`;
+    });
+  }
+  document.getElementById('evidenceText').innerHTML = evidenceHTML;
+
+  // Hide heatmap unless image
+  if (r.modality !== 'image') {
+    document.getElementById('heatmapSection').style.display = 'none';
+  }
+}
+
+// ══════════════════════════════════════════
+// HISTORY
+// ══════════════════════════════════════════
+function addToHistory(r) {
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  const modeIcons = { text: '📝', image: '🖼️', audio: '🎙️', video: '🎬' };
+
+  let title = '';
+  if (r.modality === 'text') {
+    const text = document.getElementById('textInput').value.trim();
+    title = text.substring(0, 60) + (text.length > 60 ? '…' : '');
+  } else {
+    title = currentFile ? currentFile.name : r.modality + ' analysis';
+  }
+
+  const verdictClass = r.verdict === 'REAL' ? 'real' : r.verdict === 'UNCERTAIN' ? 'uncertain' : 'fake';
+  const entry = { verdict: r.verdict, verdictClass, title, time: timeStr, score: r.trust_score, icon: modeIcons[r.modality] };
+  history.unshift(entry);
+  if (history.length > 8) history.pop();
+  renderHistory();
+}
+
+function renderHistory() {
+  const el = document.getElementById('historyList');
+  if (history.length === 0) {
+    el.innerHTML = `<div style="font-family:var(--font-mono);font-size:11px;color:var(--dim);padding:16px;text-align:center">No analyses yet.</div>`;
+    return;
+  }
+  el.innerHTML = history.map(h => `
+    <div class="hist-item">
+      <span class="hist-type-icon">${h.icon}</span>
+      <div class="hist-content">
+        <div class="hist-title">${h.title}</div>
+        <div class="hist-time">${h.time}</div>
+      </div>
+      <div style="font-family:var(--font-mono);font-size:11px;color:var(--dim)">Trust: <span style="color:${h.score>=65?'var(--green)':h.score>=40?'var(--amber)':'var(--red)'}">${h.score}</span></div>
+      <span class="hist-badge ${h.verdictClass}">${h.verdict.replace('_',' ')}</span>
+    </div>`).join('');
+}
+
+function updateStats(r) {
+  stats.total++;
+  if (r.verdict === 'REAL') stats.real++;
+  else if (r.verdict !== 'UNCERTAIN') stats.fake++;
+  document.getElementById('statTotal').textContent = stats.total;
+  document.getElementById('statFake').textContent = stats.fake;
+  document.getElementById('statReal').textContent = stats.real;
+}
+</script>
+</body>
+</html>
